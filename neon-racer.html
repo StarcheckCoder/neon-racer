@@ -1,0 +1,281 @@
+
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>NEON Racer</title>
+<style>
+body{margin:0;background:black;color:#0ff;font-family:Arial;text-align:center}
+canvas{display:none;margin:auto;background:#111}
+button{padding:10px 18px;font-size:16px;margin:6px;cursor:pointer}
+.menu{margin-top:120px}
+.shopItem{border:1px solid #0ff;padding:10px;margin:10px;display:inline-block}
+</style>
+</head>
+<body>
+
+<div id="menu" class="menu">
+  <h1 style="text-shadow:0 0 25px #0ff;">⚡ NEON RACER ⚡</h1>
+  <button onclick="startGame()">Start Game</button>
+  <button onclick="openGarage()">Garage</button>
+</div>
+
+<div id="garage" class="menu" style="display:none">
+  <h2>🏪 Garage</h2>
+  <p>Coins: <span id="coinText"></span></p>
+  <div id="shop"></div>
+  <button onclick="backToMenu()">Back</button>
+</div>
+
+<canvas id="game" width="480" height="700"></canvas>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+/* ---------- PLAYER DATA ---------- */
+let coins=0;
+let playerColor="#00ffff";
+let headlightLevel=1;
+
+/* ---------- COLORS ---------- */
+const colors=[
+ {name:"Cyan",color:"#00ffff",cost:0},
+ {name:"Magenta",color:"#ff00ff",cost:50},
+ {name:"Lime",color:"#33ff00",cost:50},
+ {name:"Purple",color:"#9900ff",cost:75},
+ {name:"Gold",color:"#ffcc00",cost:150},
+ {name:"Silver",color:"#cccccc",cost:120}
+];
+
+/* ---------- GAME STATE ---------- */
+let state="menu";
+let score=0;
+let isNight=false;
+let nightTimer=0;
+let cars=[];
+let spawnTimer=0;
+
+/* ---------- PLAYER ---------- */
+const lanes=6;
+const laneWidth=canvas.width/lanes;
+const player={
+  lane:3,
+  x:0,
+  y:canvas.height-130,
+  w:48,
+  h:100
+};
+
+function updatePlayerX(){
+  player.x=player.lane*laneWidth+laneWidth/2-player.w/2;
+}
+
+/* ---------- MENU ---------- */
+function startGame(){
+  document.getElementById("menu").style.display="none";
+  canvas.style.display="block";
+  state="game";
+  score=0;
+  cars=[];
+  nightTimer=0;
+  isNight=false;
+  player.lane=3;
+  updatePlayerX();
+}
+
+function openGarage(){
+  document.getElementById("menu").style.display="none";
+  document.getElementById("garage").style.display="block";
+  updateGarage();
+}
+
+function backToMenu(){
+  document.getElementById("garage").style.display="none";
+  document.getElementById("menu").style.display="block";
+}
+
+/* ---------- GARAGE ---------- */
+function updateGarage(){
+  document.getElementById("coinText").textContent=coins;
+  const shop=document.getElementById("shop");
+  shop.innerHTML="";
+
+  colors.forEach(c=>{
+    const d=document.createElement("div");
+    d.className="shopItem";
+    d.innerHTML=`<b style="color:${c.color}">${c.name}</b><br>
+    Cost: ${c.cost}<br>
+    <button>Buy</button>`;
+    d.querySelector("button").onclick=()=>{
+      if(coins>=c.cost){
+        coins-=c.cost;
+        playerColor=c.color;
+        updateGarage();
+      }
+    };
+    shop.appendChild(d);
+  });
+
+  const u=document.createElement("div");
+  u.className="shopItem";
+  u.innerHTML=`🔦 Bigger Headlights<br>
+  Cost: 200<br>
+  Level: ${headlightLevel}<br>
+  <button>Upgrade</button>`;
+  u.querySelector("button").onclick=()=>{
+    if(coins>=200){
+      coins-=200;
+      headlightLevel++;
+      updateGarage();
+    }
+  };
+  shop.appendChild(u);
+}
+
+/* ---------- INPUT ---------- */
+const keys={};
+document.addEventListener("keydown",e=>keys[e.key]=true);
+document.addEventListener("keyup",e=>keys[e.key]=false);
+
+/* ---------- SPAWN ---------- */
+function spawnCar(){
+  const lane=Math.floor(Math.random()*lanes);
+  cars.push({
+    lane,
+    x:lane*laneWidth+laneWidth/2-20,
+    y:-140,
+    w:42,
+    h:90,
+    speed:3+Math.random()*1.5,
+    color:colors[Math.floor(Math.random()*colors.length)].color
+  });
+}
+
+/* ---------- COLLISION ---------- */
+function hit(a,b){
+  return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
+}
+
+/* ---------- UPDATE ---------- */
+function update(){
+  if(state!=="game") return;
+
+  score++;
+  if(score%100===0) coins+=5;
+
+  nightTimer++;
+  if(nightTimer>900){nightTimer=0;isNight=!isNight;}
+
+  if(keys["ArrowLeft"]&&player.lane>0){player.lane--;updatePlayerX();keys["ArrowLeft"]=false;}
+  if(keys["ArrowRight"]&&player.lane<lanes-1){player.lane++;updatePlayerX();keys["ArrowRight"]=false;}
+
+  spawnTimer++;
+  if(spawnTimer>60){spawnTimer=0;spawnCar();}
+
+  cars.forEach(c=>c.y+=c.speed);
+  cars=cars.filter(c=>c.y<canvas.height+200);
+
+  for(let c of cars){
+    if(hit(player,c)){
+      state="menu";
+      canvas.style.display="none";
+      document.getElementById("menu").style.display="block";
+    }
+  }
+}
+
+/* ---------- DRAW CAR ---------- */
+function drawCar(c,isPlayer){
+  ctx.save();
+  ctx.shadowBlur=25;
+  ctx.shadowColor=c.color;
+
+  ctx.strokeStyle=c.color;
+  ctx.lineWidth=3;
+  ctx.strokeRect(c.x,c.y,c.w,c.h);
+
+  // Roof
+  ctx.strokeRect(c.x+6,c.y+12,c.w-12,c.h-24);
+
+  // Windows
+  ctx.fillStyle="black";
+  ctx.fillRect(c.x+8,c.y+22,c.w-16,28);
+  ctx.fillRect(c.x+8,c.y+c.h-50,c.w-16,24);
+
+  // Taillights
+  ctx.shadowColor="#ff3300";
+  ctx.fillStyle="#ff3300";
+  ctx.fillRect(c.x+6,c.y+c.h-6,8,6);
+  ctx.fillRect(c.x+c.w-14,c.y+c.h-6,8,6);
+
+  ctx.restore();
+}
+
+/* ---------- HEADLIGHT PATH ---------- */
+function headlightPath(){
+  ctx.beginPath();
+  ctx.moveTo(player.x+player.w/2,player.y+player.h/2);
+  ctx.lineTo(
+    player.x-120*headlightLevel,
+    player.y-320*headlightLevel
+  );
+  ctx.lineTo(
+    player.x+player.w+120*headlightLevel,
+    player.y-320*headlightLevel
+  );
+  ctx.closePath();
+}
+
+/* ---------- DRAW ---------- */
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  // Road
+  ctx.fillStyle="#111";
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  if(isNight){
+    // Darkness
+    ctx.fillStyle="rgba(0,0,0,0.97)";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    // Cut cone
+    ctx.save();
+    ctx.globalCompositeOperation="destination-out";
+    headlightPath();
+    ctx.fill();
+    ctx.restore();
+
+    // Draw cars ONLY inside cone
+    ctx.save();
+    headlightPath();
+    ctx.clip();
+    cars.forEach(c=>drawCar(c,false));
+    ctx.restore();
+
+    // Player always visible
+    drawCar({...player,color:playerColor},true);
+  }else{
+    cars.forEach(c=>drawCar(c,false));
+    drawCar({...player,color:playerColor},true);
+  }
+
+  ctx.fillStyle="#0ff";
+  ctx.fillText("Score: "+score,10,20);
+  ctx.fillText("Coins: "+coins,10,40);
+}
+
+/* ---------- LOOP ---------- */
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+updatePlayerX();
+loop();
+</script>
+</body>
+</html>
